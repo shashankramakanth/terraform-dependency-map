@@ -4,11 +4,11 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Azure Terraform Resource Maps</title>
+    <title>Terraform Dependency Maps</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
-    <link rel="stylesheet" href="aks-terraform-diagram.css" />
+    <link rel="stylesheet" href="terraform-dependency-map-diagram.css" />
 </head>
 
 <body>
@@ -63,9 +63,13 @@
 
         /* ── Resource Configs ─────────────────────── */
         const resourceConfigs = {
-            aks: {
-                label: "AKS Cluster",
+            azure_aks: {
+                label: "Azure - AKS Cluster",
+                mapLabel: "AKS Cluster",
+                provider: "azure",
+                providerLabel: "Azure",
                 title: "Azure Resources for AKS",
+                subtitle: "Azure resources that must be created via Terraform, in dependency order.",
                 resources: {
                     rg: {
                         id: "rg", label: "Resource Group", tf: "azurerm_resource_group", color: "#e2b96a",
@@ -154,9 +158,13 @@
                 ],
             },
 
-            vm: {
-                label: "Virtual Machine",
+            azure_vm: {
+                label: "Azure - Virtual Machine",
+                mapLabel: "Virtual Machine",
+                provider: "azure",
+                providerLabel: "Azure",
                 title: "Azure Resources for VM",
+                subtitle: "Azure resources that must be created via Terraform, in dependency order.",
                 resources: {
                     rg: {
                         id: "rg", label: "Resource Group", tf: "azurerm_resource_group", color: "#e2b96a",
@@ -236,10 +244,222 @@
                     "azurerm_ssh_public_key", "azurerm_linux_virtual_machine",
                 ],
             },
+
+            aws_vpc: {
+                label: "AWS - VPC",
+                mapLabel: "VPC",
+                provider: "aws",
+                providerLabel: "AWS",
+                title: "AWS Resources for VPC",
+                subtitle: "AWS resources that must be created via Terraform, in dependency order.",
+                resources: {
+                    vpc: {
+                        id: "vpc", label: "VPC", tf: "aws_vpc", color: "#e2b96a",
+                        desc: "Isolated network boundary where CIDR range, DNS support, and all VPC-level networking begin.",
+                        why: "This is the only mandatory starting resource. Every other VPC networking resource references it.", deps: []
+                    },
+                    igw: {
+                        id: "igw", label: "Internet Gateway", tf: "aws_internet_gateway", color: "#6ab0e2",
+                        desc: "Gateway attached to the VPC to allow internet traffic for public networking paths.",
+                        why: "Needed for outbound internet access from a public subnet when used with a default route.", deps: ["vpc"]
+                    },
+                    subnet_public: {
+                        id: "subnet_public", label: "Public Subnet", tf: "aws_subnet", color: "#6ab0e2",
+                        desc: "Subnet inside the VPC where internet-routable resources can be launched.",
+                        why: "Subnets carve the VPC CIDR into usable network segments for workloads.", deps: ["vpc"]
+                    },
+                    subnet_private: {
+                        id: "subnet_private", label: "Private Subnet (Optional)", tf: "aws_subnet", color: "#6ae2a8",
+                        desc: "Subnet with no direct internet route. Instances here reach the internet via NAT Gateway only — not directly reachable from outside.",
+                        why: "The canonical VPC pattern splits tiers: public subnet for load balancers and bastion hosts, private subnet for app servers and databases. Keeps backend resources off the public internet.", deps: ["vpc"]
+                    },
+                    rt_public: {
+                        id: "rt_public", label: "Public Route Table", tf: "aws_route_table", color: "#6ab0e2",
+                        desc: "Route table that defines how public subnet traffic exits the VPC.",
+                        why: "The VPC's auto-created main route table should stay clean. A dedicated route table per subnet tier gives you explicit control over egress paths and avoids implicit routing surprises.", deps: ["vpc"]
+                    },
+                    route_public_igw: {
+                        id: "route_public_igw", label: "Public Route (0.0.0.0/0 -> IGW)", tf: "aws_route", color: "#6ab0e2",
+                        desc: "Default route that sends all non-local traffic from the route table to the Internet Gateway.",
+                        why: "Without this route, the subnet stays private even if an Internet Gateway exists.", deps: ["rt_public", "igw"]
+                    },
+                    rta_public: {
+                        id: "rta_public", label: "Route Assoc (Public Subnet)", tf: "aws_route_table_association", color: "#6ab0e2",
+                        desc: "Associates the public subnet with the public route table.",
+                        why: "Routes only apply to a subnet after it is associated with the route table.", deps: ["subnet_public", "rt_public"]
+                    },
+                    eip: {
+                        id: "eip", label: "Elastic IP (for NAT GW) (Optional)", tf: "aws_eip", color: "#6ae2a8",
+                        desc: "Static public IP address allocated to your account and assigned to the NAT Gateway.",
+                        why: "NAT Gateway requires a static public IP. An Elastic IP persists across restarts and can be remapped, unlike auto-assigned public IPs.", deps: []
+                    },
+                    nat_gw: {
+                        id: "nat_gw", label: "NAT Gateway (Optional)", tf: "aws_nat_gateway", color: "#6ae2a8",
+                        desc: "Managed NAT device placed in the public subnet. Allows private subnet instances to initiate outbound internet connections without being directly reachable.",
+                        why: "Private subnet instances need outbound internet access for things like package installs and API calls, but must not be directly reachable from the internet. NAT Gateway provides that one-way path.", deps: ["eip", "subnet_public"]
+                    },
+                    rt_private: {
+                        id: "rt_private", label: "Private Route Table (Optional)", tf: "aws_route_table", color: "#6ae2a8",
+                        desc: "Dedicated route table for the private subnet, routing outbound traffic via the NAT Gateway.",
+                        why: "Keeps private subnet routing explicit and separate from public subnet routing.", deps: ["vpc"]
+                    },
+                    route_private_nat: {
+                        id: "route_private_nat", label: "Private Route (0.0.0.0/0 -> NAT) (Optional)", tf: "aws_route", color: "#6ae2a8",
+                        desc: "Default route for the private subnet that sends outbound traffic through the NAT Gateway.",
+                        why: "Without this, private instances have no outbound internet path at all.", deps: ["rt_private", "nat_gw"]
+                    },
+                    rta_private: {
+                        id: "rta_private", label: "Route Assoc (Private Subnet) (Optional)", tf: "aws_route_table_association", color: "#6ae2a8",
+                        desc: "Associates the private subnet with the private route table.",
+                        why: "Applies the NAT route to the private subnet. Without this association, the private subnet still uses the main route table.", deps: ["subnet_private", "rt_private"]
+                    },
+                },
+                autoCreated: [
+                    { label: "Main Route Table", desc: "Default route table created with the VPC and marked as main until reassigned — manage explicitly with aws_default_route_table to avoid implicit routing surprises" },
+                    { label: "Default Network ACL", desc: "Default ACL created and automatically associated unless you override it" },
+                    { label: "Default Security Group", desc: "Stateful default SG created with the VPC that allows self-referenced traffic" },
+                    { label: "Local Route", desc: "Automatic local route created for VPC CIDR communication inside the VPC" },
+                ],
+                autoCreatedLabel: "AUTO-CREATED BY AWS",
+                layers: [
+                    { id: "foundation", label: "01 / FOUNDATION", sublabel: "Create the VPC boundary first", items: ["vpc"] },
+                    { id: "subnets", label: "02 / SUBNETS", sublabel: "Public and optional private subnet placement", items: ["subnet_public", "subnet_private", "igw"] },
+                    { id: "routing_public", label: "03 / PUBLIC ROUTING", sublabel: "Route internet traffic to the public subnet", items: ["rt_public", "route_public_igw", "rta_public"] },
+                    { id: "routing_private", label: "04 / PRIVATE ROUTING (OPTIONAL)", sublabel: "NAT Gateway and private subnet egress path", items: ["eip", "nat_gw", "rt_private", "route_private_nat", "rta_private"] },
+                ],
+                legend: [
+                    { color: "#e2b96a", label: "Foundation" },
+                    { color: "#6ab0e2", label: "Networking & Routing" },
+                    { color: "#6ae2a8", label: "Private Tier (Optional)" },
+                ],
+                tfOrder: [
+                    "aws_vpc",
+                    "aws_internet_gateway / aws_subnet (public) / aws_subnet (private) (parallel)",
+                    "aws_route_table (public)", "aws_route (public)", "aws_route_table_association (public)",
+                    "aws_eip (optional)",
+                    "aws_nat_gateway (optional)",
+                    "aws_route_table (private) / aws_route (private) / aws_route_table_association (private) (optional, parallel)",
+                ],
+            },
+
+            aws_ec2: {
+                label: "AWS - EC2 Instance",
+                mapLabel: "EC2 Instance",
+                provider: "aws",
+                providerLabel: "AWS",
+                title: "AWS Resources for EC2",
+                subtitle: "AWS resources that must be created via Terraform, in dependency order.",
+                resources: {
+                    vpc: {
+                        id: "vpc", label: "VPC", tf: "aws_vpc", color: "#e2b96a",
+                        desc: "Isolated network boundary where CIDR range, DNS support, and all VPC-level networking begin.",
+                        why: "All subnet, routing, and security resources for EC2 attach to a VPC.", deps: []
+                    },
+                    subnet_public: {
+                        id: "subnet_public", label: "Public Subnet", tf: "aws_subnet", color: "#6ab0e2",
+                        desc: "Subnet where EC2 is launched with internet-routable networking.",
+                        why: "EC2 requires a subnet placement inside the VPC.", deps: ["vpc"]
+                    },
+                    igw: {
+                        id: "igw", label: "Internet Gateway", tf: "aws_internet_gateway", color: "#6ab0e2",
+                        desc: "Internet edge attachment for the VPC.",
+                        why: "Needed with a default route so EC2 can reach the internet.", deps: ["vpc"]
+                    },
+                    rt_public: {
+                        id: "rt_public", label: "Public Route Table", tf: "aws_route_table", color: "#6ab0e2",
+                        desc: "Route table used by the EC2 subnet for egress paths.",
+                        why: "Defines where subnet traffic is sent, including internet routes.", deps: ["vpc"]
+                    },
+                    route_public_igw: {
+                        id: "route_public_igw", label: "Public Route (0.0.0.0/0 -> IGW)", tf: "aws_route", color: "#6ab0e2",
+                        desc: "Default route to Internet Gateway.",
+                        why: "Allows outbound internet traffic for workloads in the public subnet.", deps: ["rt_public", "igw"]
+                    },
+                    rta_public: {
+                        id: "rta_public", label: "Route Assoc (Public Subnet)", tf: "aws_route_table_association", color: "#6ab0e2",
+                        desc: "Associates public subnet with public route table.",
+                        why: "Applies public routes to the subnet where EC2 is launched.", deps: ["subnet_public", "rt_public"]
+                    },
+                    sg_ec2: {
+                        id: "sg_ec2", label: "EC2 Security Group", tf: "aws_security_group", color: "#e26a6a",
+                        desc: "Instance-level firewall policy for ingress and egress traffic.",
+                        why: "Defines allowed network access to EC2; avoids relying on default SG behavior.", deps: ["vpc"]
+                    },
+                    key_pair: {
+                        id: "key_pair", label: "Key Pair", tf: "aws_key_pair", color: "#e26a6a",
+                        desc: "SSH public key registered with AWS and injected into the instance at launch for passwordless authentication.",
+                        why: "Without a key pair, there is no way to SSH into the instance after launch. AWS injects the public key via instance metadata at boot time.", deps: []
+                    },
+                    iam_role: {
+                        id: "iam_role", label: "IAM Role (Optional)", tf: "aws_iam_role + aws_iam_instance_profile", color: "#6ae2a8",
+                        desc: "IAM role and instance profile that give the EC2 instance an AWS identity for accessing other services like S3 or SSM.",
+                        why: "Without this, the instance has no AWS identity and cannot call any AWS API. Equivalent to AKS Managed Identity — strongly recommended even for simple instances.", deps: []
+                    },
+                    ec2: {
+                        id: "ec2", label: "EC2 Instance", tf: "aws_instance", color: "#e26ab0",
+                        desc: "The virtual machine itself, launched into a subnet with security group controls.",
+                        why: "Core compute resource. Depends on subnet placement, SG rules, and key pair for SSH access. Routing is wired independently and does not block instance launch.", deps: ["subnet_public", "sg_ec2", "key_pair"]
+                    },
+                },
+                autoCreated: [
+                    { label: "Primary Network Interface", desc: "ENI auto-created and attached as the primary network interface for the EC2 instance" },
+                    { label: "Root EBS Volume", desc: "Root block storage volume created from the selected AMI unless explicitly customized" },
+                    { label: "Ephemeral Public IP", desc: "A public IP is auto-assigned to instances in a public subnet — but it changes on every stop/start. Use aws_eip for a stable address." },
+                    { label: "Private DNS Hostname", desc: "Internal hostname automatically assigned within the VPC for service-to-service communication" },
+                ],
+                autoCreatedLabel: "AUTO-CREATED BY AWS",
+                layers: [
+                    { id: "foundation", label: "01 / FOUNDATION", sublabel: "Network boundary for the EC2 deployment", items: ["vpc"] },
+                    { id: "network", label: "02 / NETWORK", sublabel: "Subnet and security controls", items: ["subnet_public", "sg_ec2"] },
+                    { id: "routing", label: "03 / INTERNET ROUTING", sublabel: "Public route path for subnet egress", items: ["igw", "rt_public", "route_public_igw", "rta_public"] },
+                    { id: "auth", label: "04 / AUTHENTICATION & IDENTITY", sublabel: "SSH access and optional AWS service identity", items: ["key_pair", "iam_role"] },
+                    { id: "compute", label: "05 / COMPUTE", sublabel: "Launch the EC2 instance", items: ["ec2"] },
+                ],
+                legend: [
+                    { color: "#e2b96a", label: "Foundation" },
+                    { color: "#6ab0e2", label: "Networking & Routing" },
+                    { color: "#e26a6a", label: "Security & Auth" },
+                    { color: "#6ae2a8", label: "Identity (Optional)" },
+                    { color: "#e26ab0", label: "Compute" },
+                ],
+                tfOrder: [
+                    "aws_vpc",
+                    "aws_subnet / aws_security_group (parallel)",
+                    "aws_internet_gateway", "aws_route_table", "aws_route", "aws_route_table_association",
+                    "aws_key_pair",
+                    "aws_iam_role + aws_iam_instance_profile (optional)",
+                    "aws_instance",
+                ],
+            },
         };
 
+        const sortByLabel = (a, b) =>
+            a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+
+        const getProviderOptions = (configs) =>
+            Array.from(
+                new Map(
+                    Object.values(configs).map((cfg) => [
+                        cfg.provider,
+                        cfg.providerLabel || cfg.provider,
+                    ])
+                ),
+                ([id, label]) => ({ id, label })
+            ).sort(sortByLabel);
+
+        const getMapOptions = (configs, provider) =>
+            Object.entries(configs)
+                .filter(([, cfg]) => cfg.provider === provider)
+                .map(([key, cfg]) => ({ key, label: cfg.mapLabel || cfg.label }))
+                .sort(sortByLabel);
+
         function App() {
-            const [activeConfig, setActiveConfig] = useState("aks");
+            const providerOptions = getProviderOptions(resourceConfigs);
+            const initialProvider = providerOptions[0]?.id || "";
+            const initialMap = getMapOptions(resourceConfigs, initialProvider)[0]?.key || "azure_aks";
+
+            const [activeProvider, setActiveProvider] = useState(initialProvider);
+            const [activeConfig, setActiveConfig] = useState(initialMap);
             const [selected, setSelected] = useState(null);
             const [hoveredDep, setHoveredDep] = useState(null);
             const [darkMode, setDarkMode] = useState(true);
@@ -247,6 +467,17 @@
             const t = darkMode ? themes.dark : themes.light;
             const cfg = resourceConfigs[activeConfig];
             const resources = cfg.resources;
+            const mapOptions = getMapOptions(resourceConfigs, activeProvider);
+
+            const handleProviderChange = (e) => {
+                const provider = e.target.value;
+                const firstMapForProvider = getMapOptions(resourceConfigs, provider)[0]?.key;
+
+                setActiveProvider(provider);
+                if (firstMapForProvider) setActiveConfig(firstMapForProvider);
+                setSelected(null);
+                setHoveredDep(null);
+            };
 
             // Reset selection when switching resource type
             const handleConfigChange = (e) => {
@@ -294,22 +525,32 @@
                     <div style={{ marginBottom: 36, borderBottom: `1px solid ${t.border}`, paddingBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                         <div>
                             <div style={{ fontSize: 11, letterSpacing: 4, color: t.textFaint, marginBottom: 8 }}>
-                                AZURE / INFRASTRUCTURE
+                                TERRAFORM DEPENDENCY MAP
                             </div>
-                            <h1 style={{ fontSize: 26, fontWeight: 700, color: t.textPrimary, letterSpacing: -0.5, marginBottom: 6, display: "flex", alignItems: "center", gap: 10 }}>
-                                <span>Azure Resources for</span>
+                            <div style={{ fontSize: 26, fontWeight: 700, color: t.textPrimary, letterSpacing: -0.5, marginBottom: 6, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                                <span style={{ fontSize: 12, letterSpacing: 1.5, color: t.textFaint }}>Cloud Provider</span>
+                                <select
+                                    className="resource-select"
+                                    value={activeProvider}
+                                    onChange={handleProviderChange}
+                                >
+                                    {providerOptions.map((p) => (
+                                        <option key={p.id} value={p.id}>{p.label}</option>
+                                    ))}
+                                </select>
+                                <span style={{ fontSize: 12, letterSpacing: 1.5, color: t.textFaint }}>Resource Map</span>
                                 <select
                                     className="resource-select"
                                     value={activeConfig}
                                     onChange={handleConfigChange}
                                 >
-                                    {Object.entries(resourceConfigs).map(([key, c]) => (
-                                        <option key={key} value={key}>{c.label}</option>
+                                    {mapOptions.map((m) => (
+                                        <option key={m.key} value={m.key}>{m.label}</option>
                                     ))}
                                 </select>
-                            </h1>
+                            </div>
                             <p style={{ fontSize: 13, color: t.textFaint, lineHeight: 1.5 }}>
-                                Every resource that must be created via Terraform, in dependency order.&nbsp;
+                                {cfg.subtitle}&nbsp;
                                 <span style={{ color: t.textDimmest }}>Click any resource to learn more.</span>
                             </p>
                         </div>
@@ -611,6 +852,21 @@
                             </div>
 
                         </div>
+                    </div>
+
+                    <div style={{
+                        marginTop: 24,
+                        fontSize: 11,
+                        color: t.textPrimary,
+                        background: t.bgDepTag,
+                        border: `1px solid ${t.border}`,
+                        borderRadius: 6,
+                        padding: "8px 10px",
+                        display: "inline-block",
+                        fontWeight: 700,
+                        letterSpacing: 0.3,
+                    }}>
+                        This project is vibe coded.
                     </div>
                 </div>
             );
