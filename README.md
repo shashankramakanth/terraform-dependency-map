@@ -1,7 +1,5 @@
 # Terraform Dependency Map
 
-> Note: This project is vibe coded.
-
 ## Description
 
 Terraform Dependency Map is a single-page visual app that helps you understand **resource creation order and dependencies** for Terraform infrastructure.
@@ -11,8 +9,8 @@ It currently supports Azure and AWS maps, and is designed for quick learning and
 ## Functionality
 
 - Two-level map selection:
-  - `Cloud Provider` dropdown (AWS, Azure), alphabetically sorted
-  - `Resource Map` dropdown filtered by selected provider and alphabetically sorted
+  - `Cloud Provider` - AWS, Azure
+  - `Resource Map` - resources on respective cloud provider
 - Layered dependency visualization of each map (foundation to compute/advanced layers)
 - Click any resource card to open a detail panel:
   - what the resource is
@@ -23,7 +21,6 @@ It currently supports Azure and AWS maps, and is designed for quick learning and
   - hovering dependency tags highlights linked resources
 - Provider-aware legend and auto-created resources section
 - Terraform order panel showing typical resource application order
-- Dark/Light theme toggle
 
 ## Available Maps
 
@@ -45,3 +42,6 @@ No build step is required.
 
 - [`terraform-dependency-map.html`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map.html): app UI + map configs
 - [`terraform-dependency-map-diagram.css`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map-diagram.css): shared styles for controls and base theming
+
+
+> Note: This project is vibe coded.
