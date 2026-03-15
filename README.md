@@ -2,37 +2,46 @@
 
 > Note: This project is vibe coded.
 
-This project is a single-page visual map for multi-cloud Terraform resource dependencies.
+## Description
 
-It currently includes four interactive maps:
-- Azure - AKS Cluster (`azure_aks`)
-- Azure - Virtual Machine (`azure_vm`)
-- AWS - EC2 Instance (`aws_ec2`)
-- AWS - VPC (`aws_vpc`, minimal core setup)
+Terraform Dependency Map is a single-page visual app that helps you understand **resource creation order and dependencies** for Terraform infrastructure.
 
-## What is in the HTML
+It currently supports Azure and AWS maps, and is designed for quick learning and planning before writing or reviewing Terraform code.
 
-The app is implemented in [`terraform-dependency-map.html`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map.html) using React (via CDN) and Babel in the browser.
+## Functionality
 
-Key parts:
-- `resourceConfigs`: provider-qualified map definitions (`azure_aks`, `azure_vm`, `aws_ec2`, `aws_vpc`) with resources, dependency edges, legend groups, and Terraform creation order.
-- `aws_vpc` now focuses on only core resources for a basic public VPC foundation (VPC, IGW, subnet, route table, route, association).
-- Layered UI: shows resources in ordered sections (foundation, networking, identity/auth, compute, etc.).
-- Detail panel: click a resource card to view what it is, why it is needed, and its dependencies.
-- Dependency highlighting: hover dependency tags to highlight related resources.
-- Segregated selectors:
-  - Cloud Provider dropdown (Azure or AWS)
-  - Resource Map dropdown filtered by the selected provider
-- Theme toggle: dark/light mode with CSS variables.
-- Auto-created resources section: lists resources managed by Azure/AWS that are not directly created in Terraform.
+- Two-level map selection:
+  - `Cloud Provider` dropdown (AWS, Azure), alphabetically sorted
+  - `Resource Map` dropdown filtered by selected provider and alphabetically sorted
+- Layered dependency visualization of each map (foundation to compute/advanced layers)
+- Click any resource card to open a detail panel:
+  - what the resource is
+  - why it is required
+  - what it depends on
+- Dependency highlighting:
+  - selecting a resource highlights related dependency nodes
+  - hovering dependency tags highlights linked resources
+- Provider-aware legend and auto-created resources section
+- Terraform order panel showing typical resource application order
+- Dark/Light theme toggle
 
-Styles are in [`terraform-dependency-map-diagram.css`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map-diagram.css).
+## Available Maps
 
-## Run locally
+- `Azure - AKS Cluster` (`azure_aks`)
+- `Azure - Virtual Machine` (`azure_vm`)
+- `AWS - EC2 Instance` (`aws_ec2`)
+- `AWS - VPC` (`aws_vpc`)
+
+## Run Locally
 
 No build step is required.
 
 1. Open [`terraform-dependency-map.html`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map.html) in a browser.
-2. Make sure you have internet access (React and Babel are loaded from CDN).
-3. Use `Cloud Provider` to choose Azure or AWS.
-4. Use `Resource Map` to choose the dependency map available for that provider.
+2. Ensure internet access is available (React and Babel are loaded via CDN).
+3. Select a provider in `Cloud Provider`.
+4. Select a map in `Resource Map`.
+
+## Files
+
+- [`terraform-dependency-map.html`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map.html): app UI + map configs
+- [`terraform-dependency-map-diagram.css`](/Users/shashankramakanth/Documents/GitHub/terraform-dependency-map/terraform-dependency-map-diagram.css): shared styles for controls and base theming
