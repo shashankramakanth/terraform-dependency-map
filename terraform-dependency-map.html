@@ -682,7 +682,7 @@
                                         {autoCreatedLayerNum} / {cfg.autoCreatedLabel}
                                     </span>
                                     <span style={{ fontSize: 11, color: t.textGhost }}>
-                                        Not in your Terraform — Azure manages these
+                                        Not in your Terraform — {cfg.providerLabel} manages these
                                     </span>
                                 </div>
                                 <div style={{
@@ -732,7 +732,7 @@
                                 ))}
                                 <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${t.border}`, display: "flex", alignItems: "center", gap: 10 }}>
                                     <div style={{ width: 26, height: 10, borderRadius: 3, border: `1px dashed ${t.textDimmest}`, flexShrink: 0 }} />
-                                    <span style={{ fontSize: 12, color: t.textDimmest }}>Auto-created by Azure</span>
+                                    <span style={{ fontSize: 12, color: t.textDimmest }}>Auto-created by {cfg.providerLabel}</span>
                                 </div>
                             </div>
 
